@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.steamlit/
+.env
+.venv/
+
+model/*.pkl
+model/threshold.txt
+
+data/raw/*
+data/processed/*
+!data/processed/.gitkeep

@@ -1,12 +1,19 @@
 from pathlib import Path
 import sys
-sys.path.append(str(Path(__file__).resolve().parent))
+
+# make "app" and project root importable whether launched from root or /app
+APP_DIR = Path(__file__).resolve().parent
+ROOT = APP_DIR.parent
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 import streamlit as st
 from classify import load_model, predict_proba
 from features.heuristics import heuristic_flags
 
-MODEL = Path("model/model.pkl")
-THR   = Path("model/threshold.txt")
+MODEL_PATH = ROOT / "model" / "model.pkl"
 
 st.set_page_config(page_title="AI Phishing Detector", page_icon="🛡️", layout="wide")
 st.title("🛡️ AI Phishing Detector")
@@ -15,20 +22,14 @@ try:
     pipe = load_model()
     st.success("Model loaded.")
 except Exception as e:
-    st.error(f"Model missing/corrupt at {MODEL}\n{e}")
+    st.error(f"Model file missing or corrupted at: {MODEL_PATH}\n{e}")
     st.stop()
 
-default_thr = 0.50
-if THR.exists():
-    try:
-        default_thr = float(THR.read_text().strip())
-    except:
-        pass
+left, right = st.columns([2, 1])
 
-left, right = st.columns([2,1])
 with left:
-    threshold = st.slider("Sensitivity (lower = more cautious)", 0.10, 0.90, float(default_thr), 0.01)
-    text = st.text_area("Paste email text:", height=220)
+    threshold = st.slider("Phishing probability threshold", 0.10, 0.90, 0.50, 0.05)
+    text = st.text_area("Paste email text to check:", height=220)
 
     if st.button("Classify"):
         if not text.strip():
@@ -37,14 +38,18 @@ with left:
             p = predict_proba(pipe, text)
             label = 1 if p >= threshold else 0
             verdict = "Phishing" if label == 1 else "Safe"
-            st.subheader(f"Result: **{verdict}**  (p={p:.2f}, thr={threshold:.2f})")
+            st.subheader(f"Result: **{verdict}** (p={p:.2f})")
 
             flags = heuristic_flags(text)
             if flags:
-                st.caption("Signals: " + ", ".join(flags))
+                st.markdown("**Signals detected:** " + ", ".join(flags))
+            else:
+                st.caption("No heuristic red flags found.")
 
 with right:
-    st.markdown("**Model**")
-    st.write("TF-IDF (word + char) → Logistic Regression")
-    st.markdown("**Tip**")
-    st.write("Drag the sensitivity if you prefer fewer false positives (raise) or fewer false negatives (lower).")
+    st.markdown("**How it works**")
+    st.write(
+        "- TF-IDF + Logistic Regression on a combined phishing/legit dataset.\n"
+        "- Adjust threshold to be stricter or more lenient.\n"
+        "- Heuristics list common red-flag phrases."
+    )
